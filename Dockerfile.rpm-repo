@@ -31,13 +31,19 @@ RUN rm /etc/nginx/conf.d/default.conf
 # intervening HTTP proxy could otherwise serve stale metadata after a rebuild
 # that left the file the same size. The RPMs themselves need no such header:
 # their filenames carry the NVRA, so changed content means a changed URL.
-RUN echo 'server { \
+#
+# /etc/nginx/rpm-repo.d/ is an empty hook for extra locations a mirror host
+# opts into (rpm-repo-mirror mounts its checked rules there; see readme
+# "Extra rules on a mirror host"). Empty, as it ships, the include matches
+# nothing and the server behaves exactly as without it.
+RUN mkdir -p /etc/nginx/rpm-repo.d && echo 'server { \
     listen 8080; \
     root /usr/share/nginx/html; \
     autoindex on; \
     location /rpm-repo/repodata/ { \
         add_header Cache-Control "no-cache"; \
     } \
+    include /etc/nginx/rpm-repo.d/*.conf; \
     location / { \
         try_files $uri $uri/ =404; \
     } \

@@ -288,6 +288,28 @@ RPMs are distributed into a fixed number of buckets (`NUM_BUCKETS` in
 stores them across many stable layers — unchanged buckets stay cached on
 push/pull instead of moving one monolithic layer.
 
+## Extra rules on a mirror host
+
+A mirror host can add nginx `location` rules to the repo's server without a
+new image: put them in `/etc/rpm-repo-mirror/nginx.d/*.conf` and run
+`sudo systemctl restart rpm-repo-mirror`. They are included inside the repo's
+`server` block (the image includes `/etc/nginx/rpm-repo.d/*.conf`, empty as
+shipped).
+
+They can never take the repo down. Before each start,
+`/usr/libexec/rpm-repo-mirror/nginx-extras` tests them with `nginx -t` in the
+same image; if nginx rejects them, or anything about the check goes wrong, the
+repo starts without them and the journal says why
+(`journalctl -u rpm-repo-mirror`). With no rules, the repo is served exactly
+as before.
+
+One rule ships as an example: `bootsmith-report.conf.example` in
+`/usr/share/rpm-repo-mirror/nginx.d/`. On a host that also runs Bootsmith
+(mkoswgdkr-lv1) it passes `POST /bootsmith/api/report` to Bootsmith on port
+8080, so boot servers can report what they installed over the port they
+already use for dnf. Only that URL and only POST; every other `/bootsmith/`
+path is a 404.
+
 ## Requirements
 
 - **Docker** + **GHCR login** (`docker login ghcr.io`). The utility scripts

@@ -33,9 +33,14 @@ EnvironmentFile=-/etc/sysconfig/rpm-repo-mirror
 # as PULL_USER because root has no GHCR login (the registry is private).
 ExecStartPre=/usr/libexec/rpm-repo-mirror/pull --if-missing
 ExecStartPre=-/usr/bin/docker rm -f rpm-repo
+# Extra nginx rules from /etc/rpm-repo-mirror/nginx.d, checked with nginx -t
+# first; anything wrong and the repo starts without them. The leading "-"
+# means even a failure of the check itself cannot block the start.
+ExecStartPre=-/usr/libexec/rpm-repo-mirror/nginx-extras
 
 ExecStart=/usr/bin/docker run --rm --name rpm-repo \
   -p ${PORT}:8080 \
+  -v /run/rpm-repo-mirror/nginx.d:/etc/nginx/rpm-repo.d:ro \
   --log-opt max-size=10m --log-opt max-file=3 \
   ${IMAGE}
 

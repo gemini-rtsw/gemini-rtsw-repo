@@ -1,0 +1,26 @@
+# Lets boot servers report what they have installed to Bootsmith through the
+# repo's port, so they need no firewall opening besides the one dnf uses:
+#
+#   POST http://<mirror>:8081/bootsmith/api/report  ->  Bootsmith /api/report
+#
+# Only that one URL and only POST: every other /bootsmith/ path stays a 404,
+# so Bootsmith's web pages are NOT exposed on this port. Bootsmith checks the
+# Bearer token itself; nginx just passes the request along.
+#
+# Use it on a mirror host that also runs Bootsmith (mkoswgdkr-lv1):
+#   sudo cp /usr/share/rpm-repo-mirror/nginx.d/bootsmith-report.conf.example \
+#           /etc/rpm-repo-mirror/nginx.d/bootsmith-report.conf
+#   sudo systemctl restart rpm-repo-mirror
+# 172.17.0.1 is the Docker host as seen from the container (docker0), where
+# Bootsmith publishes port 8080. If Bootsmith is down, reports get a 502 and
+# the repo keeps serving as usual.
+
+location = /bootsmith/api/report {
+    limit_except POST { deny all; }
+    client_max_body_size 64k;
+    proxy_pass http://172.17.0.1:8080/api/report;
+    proxy_connect_timeout 3s;
+    proxy_send_timeout 10s;
+    proxy_read_timeout 10s;
+    proxy_set_header X-Forwarded-For $remote_addr;
+}
