@@ -46,13 +46,53 @@ check_login() {
     fi
 }
 
+# ghcr.io answers from several addresses and DNS rotates between them every
+# few seconds. From the summit network only some of them connect at any one
+# time (which ones changes), and a pull that lands on a blocked one hangs for
+# docker's full 30 s timeout. So before each try: check, with a 2 s connect,
+# that the address DNS hands out right now answers, and wait for one that does
+# (docker resolves the same name moments later and gets the same answer).
+REGISTRY=${IMAGE%%/*}
+REACH_WAIT=${REACH_WAIT:-90}     # seconds to wait for a reachable address
+PULL_TRIES=${PULL_TRIES:-3}
+RETRY_SLEEP=${RETRY_SLEEP:-5}
+
+registry_answers() {
+    # Any HTTP answer (401 included) means the address connects. No curl:
+    # cannot check, so just try the pull.
+    command -v curl >/dev/null 2>&1 || return 0
+    curl -s -o /dev/null --connect-timeout 2 -m 5 "https://$REGISTRY/v2/"
+}
+
+wait_for_registry() {
+    start=$(date +%s)
+    until registry_answers; do
+        if [ $(( $(date +%s) - start )) -ge "$REACH_WAIT" ]; then
+            echo "rpm-repo-mirror: $REGISTRY did not answer for ${REACH_WAIT}s; trying the pull anyway" >&2
+            return 0
+        fi
+        sleep "$RETRY_SLEEP"
+    done
+}
+
 pull() {
     check_login
-    if [ -n "$PULL_USER" ]; then
-        out=$(runuser -u "$PULL_USER" -- docker pull -q "$IMAGE" 2>&1)
-    else
-        out=$(docker pull -q "$IMAGE" 2>&1)
-    fi && return 0
+    try=1
+    while :; do
+        wait_for_registry
+        if [ -n "$PULL_USER" ]; then
+            out=$(runuser -u "$PULL_USER" -- docker pull -q "$IMAGE" 2>&1)
+        else
+            out=$(docker pull -q "$IMAGE" 2>&1)
+        fi && return 0
+        case "$out" in
+        *denied*|*unauthorized*|*authentication\ required*) break ;;  # retrying will not help
+        esac
+        [ "$try" -lt "$PULL_TRIES" ] || break
+        echo "rpm-repo-mirror: pull try $try failed (${out##*: }); trying again" >&2
+        try=$((try + 1))
+        sleep "$RETRY_SLEEP"
+    done
     echo "$out" >&2
     case "$out" in
     *denied*|*unauthorized*|*authentication\ required*)
