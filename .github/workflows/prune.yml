@@ -38,7 +38,9 @@ jobs:
           haskell: true
           large-packages: true
           docker-images: true
-          swap-storage: true
+          # false: ubuntu-26.04 runners have no swap; this option frees 0 B and can
+          # fail the step at random (negative count -> Rust numfmt rejects it).
+          swap-storage: false
 
       - name: Login to GHCR
         uses: docker/login-action@v3
@@ -109,3 +111,11 @@ jobs:
           df -h /
           chmod +x sync_repo.sh
           ./sync_repo.sh
+
+      # Optional: report the published image size in the run summary. Never
+      # fails the job (see repo-size.sh).
+      - name: Report rpm-repo size
+        if: success()
+        env:
+          PUBLISH_TAG: latest
+        run: ./repo-size.sh || echo "::warning::repo-size.sh failed; size not reported"
